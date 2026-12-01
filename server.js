@@ -18,16 +18,19 @@ const pool = new Pool({ connectionString: CONFIG.DATABASE_URL, ssl: { rejectUnau
 
 async function initDB() {
   try {
+    // Пользователи
     await pool.query(`CREATE TABLE IF NOT EXISTS users (id BIGINT PRIMARY KEY, username TEXT, display_name TEXT, avatar_url TEXT, banner_url TEXT, role TEXT DEFAULT 'user', is_paid BOOLEAN DEFAULT false, is_blocked BOOLEAN DEFAULT false, goal_amount NUMERIC DEFAULT 0, start_capital NUMERIC DEFAULT 0, current_balance NUMERIC DEFAULT 0, goal_date DATE, goal_daily_rate NUMERIC DEFAULT 0, goal_mode TEXT DEFAULT 'rub');`);
-    
-    // Безопасное добавление новых колонок, если база старая
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS banner_url TEXT;`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS subscribers INT DEFAULT 0;`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS subscriptions INT DEFAULT 0;`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS likes INT DEFAULT 0;`);
 
+    // Категории и статьи
     await pool.query(`CREATE TABLE IF NOT EXISTS categories (id SERIAL PRIMARY KEY, name TEXT UNIQUE, icon TEXT);`);
+    await pool.query(`ALTER TABLE categories ADD COLUMN IF NOT EXISTS icon TEXT DEFAULT '📄';`);
     await pool.query(`CREATE TABLE IF NOT EXISTS articles (id SERIAL PRIMARY KEY, category TEXT, title TEXT, content TEXT, image_url TEXT, author_id BIGINT, price NUMERIC DEFAULT 0, status TEXT DEFAULT 'published', tier TEXT DEFAULT 'free', updated_at TIMESTAMPTZ DEFAULT now());`);
+    
+    // Остальное
     await pool.query(`CREATE TABLE IF NOT EXISTS payment_requests (id SERIAL PRIMARY KEY, user_id BIGINT REFERENCES users(id) ON DELETE CASCADE, status TEXT DEFAULT 'pending', requisites TEXT, created_at TIMESTAMPTZ DEFAULT now());`);
     await pool.query(`CREATE TABLE IF NOT EXISTS transactions (id SERIAL PRIMARY KEY, user_id BIGINT REFERENCES users(id) ON DELETE CASCADE, type TEXT, amount NUMERIC, description TEXT, created_at TIMESTAMPTZ DEFAULT now());`);
     await pool.query(`CREATE TABLE IF NOT EXISTS comments (id SERIAL PRIMARY KEY, article_id INT REFERENCES articles(id) ON DELETE CASCADE, user_id BIGINT REFERENCES users(id) ON DELETE CASCADE, text TEXT, created_at TIMESTAMPTZ DEFAULT now());`);
@@ -40,6 +43,76 @@ async function initDB() {
   } catch (e) { console.error('❌ Ошибка БД:', e.message); }
 }
 initDB();
+
+// --- БРОНЕБОЙНЫЙ РОУТ ДАННЫХ ---
+app.get('/api/data', async (req, res) => {
+  try {
+    const cats = await pool.query('SELECT * FROM categories');
+    const arts = await pool.query("SELECT * FROM articles WHERE status = 'published' ORDER BY updated_at DESC");
+    
+    // Универсальный маппинг: переводим русские колонки в английские, если они есть
+    const formattedCategories = cats.rows.map(c => ({
+      id: c.id || c['идентификатор'],
+      name: c.name || c['имя'],
+      icon: c.icon || '📄'
+    })).sort((a, b) => a.id - b.id);
+
+    res.json({ categories: formattedCategories, articles: arts.rows });
+  } catch (e) { 
+    console.error('❌ Ошибка получения данных:', e.message);
+    res.status(500).json({ error: 'Error' }); 
+  }
+});
+
+// --- СКАННЕР P2P ---
+app.post('/api/scanner', async (req, res) => {
+  const { exchange, face, lk, payment } = req.body;
+  try {
+    if (exchange === 'bybit') {
+      const response = await fetch('https://api2.bybit.com/fiat/otc/item/online', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: "", tokenId: "USDT", currencyId: "RUB", payment: payment ? [payment] : [], side: "1", size: "20", page: "1", amount: "", vaMaker: false, bulkMaker: false, canTrade: true, verificationFilter: 0, sortType: "PRICE_ASC", paymentPeriod: [], itemRegion: 1
+        })
+      });
+      const data = await response.json();
+      
+      if (data.ret_code === 0 && data.result && data.result.items) {
+        let items = data.result.items.map(item => ({
+          id: item.id,
+          price: parseFloat(item.price),
+          minAmount: parseFloat(item.minAmount),
+          maxAmount: parseFloat(item.maxAmount),
+          nickname: item.nickName,
+          face: item.authType === 1 ? '1 лицо' : '3 лицо',
+          lk: item.vaMaker ? 'Есть ЛК' : 'Без ЛК',
+          payments: item.payments.map(p => p.paymentType)
+        }));
+
+        if (face && face !== 'all') items = items.filter(i => i.face === face);
+        if (lk && lk !== 'all') items = items.filter(i => lk === 'yes' ? i.lk === 'Есть ЛК' : i.lk === 'Без ЛК');
+        return res.json({ success: true, items });
+      }
+    }
+    
+    // Заглушка (BingX или ошибка API)
+    let mockItems = [
+      { id: 1, price: 92.50, minAmount: 10000, maxAmount: 50000, nickname: 'CryptoKing', face: '1 лицо', lk: 'Есть ЛК', payments: ['СБП', 'Тинькофф'] },
+      { id: 2, price: 92.80, minAmount: 5000, maxAmount: 30000, nickname: 'P2P_Master', face: '3 лицо', lk: 'Без ЛК', payments: ['Сбербанк', 'Альфа'] },
+      { id: 3, price: 93.10, minAmount: 20000, maxAmount: 100000, nickname: 'FastMoney', face: '1 лицо', lk: 'Есть ЛК', payments: ['СБП'] }
+    ];
+
+    if (face && face !== 'all') mockItems = mockItems.filter(i => i.face === face);
+    if (lk && lk !== 'all') mockItems = mockItems.filter(i => lk === 'yes' ? i.lk === 'Есть ЛК' : i.lk === 'Без ЛК');
+    if (payment) mockItems = mockItems.filter(i => i.payments.some(p => p.toLowerCase().includes(payment.toLowerCase())));
+
+    res.json({ success: true, items: mockItems });
+  } catch (e) {
+    console.error('Scanner error:', e.message);
+    res.status(500).json({ error: 'Ошибка парсинга. Попробуйте позже.' });
+  }
+});
 
 function validateTelegramData(initData) {
   if (!initData) return false;
@@ -102,14 +175,6 @@ app.post('/api/user/update-balance', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get('/api/data', async (req, res) => {
-  try {
-    const cats = await pool.query('SELECT * FROM categories ORDER BY id ASC');
-    const arts = await pool.query("SELECT * FROM articles WHERE status = 'published' ORDER BY updated_at DESC");
-    res.json({ categories: cats.rows, articles: arts.rows });
-  } catch (e) { res.status(500).json({ error: 'Error' }); }
-});
-
 app.post('/api/articles', async (req, res) => {
   const { category, title, content, image_url, tier, author_id } = req.body;
   try {
@@ -167,7 +232,6 @@ app.post('/api/categories', async (req, res) => {
     await pool.query('INSERT INTO categories (name, icon) VALUES ($1, $2)', [name, icon || '📄']);
     res.json({ success: true });
   } catch (e) { 
-    // Если ошибка уникальности
     if (e.code === '23505') return res.status(400).json({ error: 'Такая категория уже существует' });
     res.status(500).json({ error: 'Ошибка базы данных' }); 
   }

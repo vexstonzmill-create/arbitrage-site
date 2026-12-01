@@ -16,9 +16,32 @@
         <div class="loader-bar"><div class="loader-fill"></div></div>
     </div>
 
+    <!-- БОКОВАЯ ПАНЕЛЬ -->
+    <div id="sidebar" class="sidebar">
+        <div class="sidebar-header">
+            <div class="logo-text">VXO<span>PLAT</span></div>
+            <button class="close-btn" onclick="toggleSidebar(false)">✕</button>
+        </div>
+        <div class="sidebar-menu">
+            <button class="sidebar-item" onclick="show('scanner'); toggleSidebar(false);">
+                <span class="icon">🔎</span> Сканнер P2P
+            </button>
+            <button class="sidebar-item" onclick="show('home'); toggleSidebar(false);">
+                <span class="icon">🏠</span> На главную
+            </button>
+            <button class="sidebar-item" onclick="show('profile'); toggleSidebar(false);">
+                <span class="icon">👤</span> Профиль
+            </button>
+        </div>
+    </div>
+    <div id="sidebarOverlay" class="sidebar-overlay" onclick="toggleSidebar(false)"></div>
+
     <!-- ЭКРАН 1: ГЛАВНАЯ -->
     <div id="screen-home" class="screen active">
         <header class="top-bar" style="margin-bottom: 0;">
+            <button class="header-btn" style="background: var(--card-bg); color: var(--txt);" onclick="toggleSidebar(true)">
+                <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
             <div class="logo-text">VXO<span>PLAT</span></div>
             <div class="header-actions">
                 <button class="header-btn" style="background: var(--card-bg); color: var(--txt);" onclick="toggleTheme()"><svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg></button>
@@ -128,39 +151,82 @@
         </div>
     </div>
 
+    <!-- ЭКРАН 7: СКАННЕР P2P -->
+    <div id="screen-scanner" class="screen">
+        <header class="top-bar">
+            <button class="back-btn" onclick="show('home')"><svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none"><path d="M15 18l-6-6 6-6"/></svg></button>
+            <h2 class="page-title" style="font-size: 20px;">Сканнер P2P 🔎</h2>
+            <div style="width: 40px;"></div>
+        </header>
+
+        <div class="scanner-filters">
+            <div class="input-row">
+                <div class="input-group">
+                    <label>Биржа</label>
+                    <select id="scanExchange" class="input">
+                        <option value="bybit">Bybit</option>
+                        <option value="bingx">BingX</option>
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label>Лицо</label>
+                    <select id="scanFace" class="input">
+                        <option value="all">Все</option>
+                        <option value="1 лицо">1 лицо</option>
+                        <option value="3 лицо">3 лицо</option>
+                    </select>
+                </div>
+            </div>
+            <div class="input-row">
+                <div class="input-group">
+                    <label>ЛК на руках</label>
+                    <select id="scanLk" class="input">
+                        <option value="all">Все</option>
+                        <option value="yes">Есть ЛК</option>
+                        <option value="no">Без ЛК</option>
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label>Оплата (Банк)</label>
+                    <input type="text" id="scanPayment" class="input" placeholder="Сбер, Тинькофф...">
+                </div>
+            </div>
+            <button class="btn btn-primary" onclick="runScanner()" id="scanBtn">Сканировать</button>
+        </div>
+
+        <div id="scannerResults" class="articles-list" style="margin-top: 20px;">
+            <p style="text-align:center; color:var(--dim);">Нажмите «Сканировать» для поиска</p>
+        </div>
+    </div>
+
     <!-- ЭКРАН 5: ПРОФИЛЬ -->
     <div id="screen-profile" class="screen" style="padding: 0;">
-        
-        <!-- Вернул баннер и аву в профиль -->
-        <div class="profile-header" style="height: 160px; margin: 0 0 20px 0; border-radius: 0 0 24px 24px;">
-            <div class="banner-image" id="profileBanner" style="border-radius: 0 0 24px 24px;"></div>
-            <div class="avatar-large" id="profileAvatarLarge" style="bottom: -30px; left: 20px;">U</div>
+        <div class="profile-header">
+            <div class="banner-image" id="profileBanner"></div>
+            <div class="avatar-large profile-pic" id="profileAvatarLarge">U</div>
             <div class="header-controls">
-                <button class="header-btn" onclick="show('home')" style="background: rgba(0,0,0,0.5);"><svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none"><path d="M15 18l-6-6 6-6"/></svg></button>
-                <button class="header-btn" onclick="openSettingsModal()" style="background: rgba(0,0,0,0.5);">⚙️</button>
+                <button class="header-btn" onclick="show('home')" style="background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.1); color:#fff;"><svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none"><path d="M15 18l-6-6 6-6"/></svg></button>
+                <button class="header-btn" onclick="openSettingsModal()" style="background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.1); color:#fff;">⚙️</button>
             </div>
         </div>
 
-        <div style="padding: 40px 20px 24px 20px;">
+        <div style="padding: 50px 20px 24px 20px;">
             <div style="margin-bottom: 24px; padding-left: 4px;">
                 <h1 class="user-name-title" id="profileUserName">Загрузка...</h1>
                 <p class="user-handle" id="profileUserHandle">@vxoplat</p>
             </div>
 
-            <!-- Блок статистики -->
             <div class="profile-stats-wrapper">
                 <div class="p-stat"><strong id="statSubs">0</strong><span>Подписки</span></div>
                 <div class="p-stat"><strong id="statFollowers">0</strong><span>Подписчики</span></div>
                 <div class="p-stat"><strong id="statLikes">0</strong><span>Лайки</span></div>
             </div>
 
-            <!-- Табы -->
             <div class="profile-tabs-container">
                 <button class="p-tab active" onclick="switchProfileTab('finance', this)">Финансы</button>
                 <button class="p-tab" onclick="switchProfileTab('articles', this)">Мои статьи</button>
             </div>
 
-            <!-- Контент Табов -->
             <div id="tab-finance" class="profile-tab-content active">
                 <div class="finance-grid" style="margin-bottom: 20px;">
                     <div class="fin-card green"><span>Доход</span><strong id="totalIncome">0.00 ₽</strong></div>
@@ -203,25 +269,19 @@
     <div id="settingsModal" class="modal-overlay">
         <div class="modal">
             <h3>Настройки профиля</h3>
-            <div class="input-group">
-                <label>Никнейм</label>
-                <input type="text" id="setName" class="input" placeholder="Ваше имя">
-            </div>
-            
+            <div class="input-group"><label>Никнейм</label><input type="text" id="setName" class="input" placeholder="Ваше имя"></div>
             <div class="input-group">
                 <label>Аватарка</label>
                 <input type="file" id="setAvatar" accept="image/jpeg, image/png, image/gif" style="display: none;" onchange="previewImage(this, 'avatarPreview')">
                 <label for="setAvatar" class="btn btn-ghost" style="margin-top: 4px; font-size: 14px; padding: 12px;">Выбрать фото</label>
                 <div id="avatarPreview" class="preview-box" style="display:none;"></div>
             </div>
-
             <div class="input-group" style="margin-bottom: 16px;">
                 <label>Баннер</label>
                 <input type="file" id="setBanner" accept="image/jpeg, image/png, image/gif" style="display: none;" onchange="previewImage(this, 'bannerPreview')">
                 <label for="setBanner" class="btn btn-ghost" style="margin-top: 4px; font-size: 14px; padding: 12px;">Выбрать баннер</label>
                 <div id="bannerPreview" class="preview-box" style="display:none;"></div>
             </div>
-
             <button class="btn btn-primary" onclick="saveProfileSettings()">Сохранить</button>
             <button class="btn btn-ghost" onclick="closeModal('settingsModal')">Отмена</button>
         </div>
@@ -263,7 +323,7 @@
                 <label id="goalRateLabel">План в день (₽)</label>
                 <input type="number" id="goalRate" class="input" placeholder="500" step="0.1">
             </div>
-            <button class="btn btn-primary" onclick="saveGoal()">Сохранить цель</button>
+            <button class="btn btn-primary" id="saveGoalBtn" onclick="saveGoal()">Сохранить цель</button>
             <button class="btn btn-ghost" onclick="closeModal('goalModal')">Отмена</button>
         </div>
     </div>
@@ -282,7 +342,7 @@
             <h3>Новая категория</h3>
             <input type="text" id="newCatName" class="input" placeholder="Название" style="margin-bottom: 12px;">
             <input type="text" id="newCatIcon" class="input" placeholder="Эмодзи" style="margin-bottom: 16px;">
-            <button class="btn btn-primary" onclick="saveCategory()">Создать</button>
+            <button class="btn btn-primary" id="saveCatBtn" onclick="saveCategory()">Создать</button>
             <button class="btn btn-ghost" onclick="closeModal('catModal')">Отмена</button>
         </div>
     </div>

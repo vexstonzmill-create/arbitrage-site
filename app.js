@@ -100,6 +100,13 @@ function updateUIForUser() {
     }
 }
 
+window.toggleSidebar = (isOpen) => {
+    const sidebar = document.getElementById('sidebar');
+    const overlay = document.getElementById('sidebarOverlay');
+    if (isOpen) { sidebar.classList.add('open'); overlay.classList.add('open'); }
+    else { sidebar.classList.remove('open'); overlay.classList.remove('open'); }
+};
+
 window.switchProfileTab = (tab, el) => {
     document.querySelectorAll('.p-tab').forEach(b => b.classList.remove('active'));
     if (el) el.classList.add('active');
@@ -221,22 +228,11 @@ window.saveGoal = async () => {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, 
             body: JSON.stringify({ userId: state.user.id, goal_amount: amount, start_capital: start, current_balance: state.user.current_balance || start, goal_date: date, goal_daily_rate: rate, goal_mode: mode }) 
         });
-        
-        if(!res.ok) {
-            const err = await res.json();
-            throw new Error(err.error || 'Ошибка сервера');
-        }
+        if(!res.ok) throw new Error('Ошибка сервера');
 
-        state.user.goal_amount = amount; 
-        state.user.start_capital = start; 
-        state.user.goal_date = date; 
-        state.user.goal_mode = mode; 
-        state.user.goal_daily_rate = rate; 
-        state.user.current_balance = state.user.current_balance || start;
+        state.user.goal_amount = amount; state.user.start_capital = start; state.user.goal_date = date; state.user.goal_mode = mode; state.user.goal_daily_rate = rate; state.user.current_balance = state.user.current_balance || start;
         
-        closeModal('goalModal'); 
-        showToast('Цель сохранена!', 'success'); 
-        updateUIForUser();
+        closeModal('goalModal'); showToast('Цель сохранена!', 'success'); updateUIForUser();
     } catch(e) {
         showToast(e.message, 'error');
     } finally {
@@ -279,7 +275,7 @@ async function loadData() {
         loadMyArticles();
     } catch(e) { 
         console.error('Load error', e); 
-        document.getElementById('categoriesGrid').innerHTML = '<p style="text-align:center; color:var(--red);">Ошибка загрузки разделов</p>';
+        document.getElementById('categoriesGrid').innerHTML = '<p style="text-align:center; color:var(--red);">Ошибка загрузки разделов. Проверьте логи сервера.</p>';
     }
 }
 
@@ -288,7 +284,7 @@ function renderCategories() {
     if (!grid) return;
 
     if (!state.categories || state.categories.length === 0) {
-        grid.innerHTML = '<p style="text-align:center; color:var(--dim);">Нет разделов (или база пуста)</p>';
+        grid.innerHTML = '<p style="text-align:center; color:var(--dim);">Нет разделов (база пуста)</p>';
         return;
     }
     
@@ -434,14 +430,8 @@ window.saveCategory = async () => {
         const data = await res.json();
         if(!res.ok) throw new Error(data.error || 'Ошибка');
         
-        closeModal('catModal'); 
-        showToast('Категория добавлена', 'success'); 
-        await loadData();
-    } catch(e) { 
-        showToast(e.message, 'error'); 
-    } finally {
-        btn.textContent = 'Создать';
-    }
+        closeModal('catModal'); showToast('Категория добавлена', 'success'); await loadData();
+    } catch(e) { showToast(e.message, 'error'); } finally { btn.textContent = 'Создать'; }
 };
 
 window.openArticleModal = (isEdit = false) => {
@@ -554,4 +544,55 @@ window.saveCalc = async () => {
     await fetch(`${API_URL}/api/transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: state.user.id, type: 'income', amount: window._lastCalculatedProfit, description: 'P2P Сделка (Калькулятор)' }) });
     await addToBalance(window._lastCalculatedProfit);
     showToast('Профит добавлен в статистику!', 'success'); window._lastCalculatedProfit = 0; resetCalc();
+};
+
+window.runScanner = async () => {
+    const exchange = document.getElementById('scanExchange').value;
+    const face = document.getElementById('scanFace').value;
+    const lk = document.getElementById('scanLk').value;
+    const payment = document.getElementById('scanPayment').value;
+
+    const list = document.getElementById('scannerResults');
+    const btn = document.getElementById('scanBtn');
+
+    list.innerHTML = '<p style="text-align:center; color:var(--dim);">Сканируем биржу...</p>';
+    btn.disabled = true;
+    btn.textContent = 'Сканирование...';
+
+    try {
+        const res = await fetch(`${API_URL}/api/scanner`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ exchange, face, lk, payment })
+        });
+        const data = await res.json();
+
+        if (data.success && data.items.length > 0) {
+            list.innerHTML = data.items.map(ad => `
+                <div class="scanner-ad">
+                    <div class="row">
+                        <span class="price">${ad.price.toFixed(2)} ₽</span>
+                        <span class="nick">${ad.nickname}</span>
+                    </div>
+                    <div class="row">
+                        <span class="limits">Лимит: ${ad.minAmount} - ${ad.maxAmount} ₽</span>
+                        <span class="tag">${ad.face}</span>
+                    </div>
+                    <div class="row">
+                        <span class="tag">${ad.lk}</span>
+                        <div style="display:flex; gap:4px;">
+                            ${ad.payments.map(p => `<span class="tag">${p}</span>`).join('')}
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        } else {
+            list.innerHTML = '<p style="text-align:center; color:var(--dim);">Объявлений не найдено</p>';
+        }
+    } catch (e) {
+        list.innerHTML = '<p style="text-align:center; color:var(--red);">Ошибка сканирования</p>';
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Сканировать';
+    }
 };
