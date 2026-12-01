@@ -30,7 +30,6 @@ function showConfirm(title, text, onConfirm) {
     document.getElementById('confirmModal').classList.add('active');
 }
 
-// Красивое разделение тысяч
 function formatMoney(num) {
     return Number(num || 0).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
@@ -64,14 +63,12 @@ function updateUIForUser() {
     if (!state.user) return;
     const name = state.user.display_name || 'User';
     
-    // Главная
     const avLarge = document.getElementById('userAvatarLarge');
     if (state.user.avatar_url) avLarge.innerHTML = `<img src="${state.user.avatar_url}">`; 
     else avLarge.textContent = name[0].toUpperCase();
     document.getElementById('userName').textContent = name;
     document.getElementById('userHandle').textContent = '@' + (state.user.username || 'user');
 
-    // Профиль (баннер и ава)
     const profAvatar = document.getElementById('profileAvatarLarge');
     const profBanner = document.getElementById('profileBanner');
     if (state.user.avatar_url) profAvatar.innerHTML = `<img src="${state.user.avatar_url}">`;
@@ -215,9 +212,36 @@ window.saveGoal = async () => {
     const amount = parseFloat(document.getElementById('goalAmount').value); const start = parseFloat(document.getElementById('goalStart').value) || 0;
     const date = document.getElementById('goalDate').value; const mode = document.getElementById('goalMode').value; const rate = parseFloat(document.getElementById('goalRate').value) || 0;
     if (!amount || !date) return showToast('Заполните цель и дату', 'error');
-    await fetch(`${API_URL}/api/user/goal`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: state.user.id, goal_amount: amount, start_capital: start, current_balance: state.user.current_balance || start, goal_date: date, goal_daily_rate: rate, goal_mode: mode }) });
-    state.user.goal_amount = amount; state.user.start_capital = start; state.user.goal_date = date; state.user.goal_mode = mode; state.user.goal_daily_rate = rate; state.user.current_balance = state.user.current_balance || start;
-    closeModal('goalModal'); showToast('Цель сохранена!', 'success'); updateUIForUser();
+    
+    const btn = document.getElementById('saveGoalBtn');
+    btn.textContent = 'Сохранение...';
+
+    try {
+        const res = await fetch(`${API_URL}/api/user/goal`, { 
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, 
+            body: JSON.stringify({ userId: state.user.id, goal_amount: amount, start_capital: start, current_balance: state.user.current_balance || start, goal_date: date, goal_daily_rate: rate, goal_mode: mode }) 
+        });
+        
+        if(!res.ok) {
+            const err = await res.json();
+            throw new Error(err.error || 'Ошибка сервера');
+        }
+
+        state.user.goal_amount = amount; 
+        state.user.start_capital = start; 
+        state.user.goal_date = date; 
+        state.user.goal_mode = mode; 
+        state.user.goal_daily_rate = rate; 
+        state.user.current_balance = state.user.current_balance || start;
+        
+        closeModal('goalModal'); 
+        showToast('Цель сохранена!', 'success'); 
+        updateUIForUser();
+    } catch(e) {
+        showToast(e.message, 'error');
+    } finally {
+        btn.textContent = 'Сохранить цель';
+    }
 };
 
 function updateGoalUI() {
@@ -242,29 +266,47 @@ window.addBalance = async () => {
     await addToBalance(amount); closeModal('balanceModal'); showToast('Баланс обновлен!', 'success');
 };
 
-// ЗАГРУЗКА И ОТРИСОВКА
 async function loadData() {
     try {
-        const res = await fetch(`${API_URL}/api/data`); const data = await res.json();
-        state.categories = data.categories || []; 
-        state.articles = data.articles || []; 
+        const res = await fetch(`${API_URL}/api/data`); 
+        if(!res.ok) throw new Error('Ошибка загрузки данных');
+        const data = await res.json();
+        
+        state.categories = Array.isArray(data.categories) ? data.categories : []; 
+        state.articles = Array.isArray(data.articles) ? data.articles : []; 
+        
         renderCategories();
         loadMyArticles();
-    } catch(e) { console.error('Load error', e); }
+    } catch(e) { 
+        console.error('Load error', e); 
+        document.getElementById('categoriesGrid').innerHTML = '<p style="text-align:center; color:var(--red);">Ошибка загрузки разделов</p>';
+    }
 }
 
 function renderCategories() {
     const grid = document.getElementById('categoriesGrid');
+    if (!grid) return;
+
     if (!state.categories || state.categories.length === 0) {
-        grid.innerHTML = '<p style="text-align:center; color:var(--dim);">Нет разделов</p>';
+        grid.innerHTML = '<p style="text-align:center; color:var(--dim);">Нет разделов (или база пуста)</p>';
         return;
     }
-    grid.innerHTML = state.categories.map(cat => {
-        let count = state.articles.filter(a => a.category === cat.name).length;
-        if (cat.name === 'Пользовательское') {
-            count = state.articles.filter(a => a.author_id != 6938068102 && a.author_id != null).length;
+    
+    const validCategories = state.categories.filter(cat => cat.name && cat.name !== 'Свернуть' && cat.name !== '(минимых)');
+
+    if(validCategories.length === 0) {
+        grid.innerHTML = '<p style="text-align:center; color:var(--dim);">Нет корректных разделов</p>';
+        return;
+    }
+
+    grid.innerHTML = validCategories.map(cat => {
+        const safeName = cat.name || 'Без названия';
+        const safeIcon = cat.icon || '📄';
+        let count = 0;
+        if (state.articles && Array.isArray(state.articles)) {
+            count = state.articles.filter(a => a.category === safeName).length;
         }
-        return `<div class="cat-item" onclick="openCategory('${cat.name}')"><div class="icon">${cat.icon}</div><div class="info"><h4>${cat.name}</h4><span>${count} статей</span></div><div class="arrow">›</div></div>`;
+        return `<div class="cat-item" onclick="openCategory('${safeName.replace(/'/g, "\\'")}')"><div class="icon">${safeIcon}</div><div class="info"><h4>${safeName}</h4><span>${count} статей</span></div><div class="arrow">›</div></div>`;
     }).join('');
 }
 
@@ -383,13 +425,23 @@ window.openCatModal = () => document.getElementById('catModal').classList.add('a
 window.saveCategory = async () => {
     const name = document.getElementById('newCatName').value; const icon = document.getElementById('newCatIcon').value || '📄';
     if(!name) return showToast('Введите название', 'error');
+    
+    const btn = document.getElementById('saveCatBtn');
+    btn.textContent = 'Создание...';
+
     try {
         const res = await fetch(`${API_URL}/api/categories`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, icon }) });
         const data = await res.json();
         if(!res.ok) throw new Error(data.error || 'Ошибка');
         
-        closeModal('catModal'); showToast('Категория добавлена', 'success'); await loadData();
-    } catch(e) { showToast(e.message, 'error'); }
+        closeModal('catModal'); 
+        showToast('Категория добавлена', 'success'); 
+        await loadData();
+    } catch(e) { 
+        showToast(e.message, 'error'); 
+    } finally {
+        btn.textContent = 'Создать';
+    }
 };
 
 window.openArticleModal = (isEdit = false) => {
